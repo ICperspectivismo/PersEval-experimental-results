@@ -32,7 +32,7 @@ def publisher_lock(root):
     except FileExistsError as exc:
         raise ProtocolError('another publisher is active, or a stale .perseval-results.lock needs inspection') from exc
     try:
-        with os.fdopen(fd,'w') as stream:
+        with os.fdopen(fd,'w',encoding='utf-8') as stream:
             stream.write(str(os.getpid())+'\n')
         yield
     finally:

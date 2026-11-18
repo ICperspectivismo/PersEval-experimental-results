@@ -11,3 +11,6 @@ preview/
 
 site-build/
 .perseval-site-*/
+
+# Created by some editors/Codespaces setups; would block publish-bundle --commit.
+poetry.lock
