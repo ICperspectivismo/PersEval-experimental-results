@@ -15,6 +15,7 @@ from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
+from platform_support import requires_symlinks
 from perseval_results.build import build, generate, safe_link, validate_preview, _validate_generated
 from perseval_results.bundle import seal_payload, validate_bundle, validate_files
 from perseval_results.cli import main
@@ -293,6 +294,7 @@ class SiteTests(unittest.TestCase):
         (self.output/'data/extra.json').unlink();(self.output/'styles.css').write_text('corrupt')
         with self.assertRaisesRegex(ProtocolError,'authoritative records'):validate_preview(self.root,self.output)
 
+    @requires_symlinks
     def test_symlink_outputs_and_source_replacement_protection(self):
         for path in (self.root/'registry',self.root/'website',self.root.parent/'site-build'):
             with self.assertRaisesRegex(ProtocolError,'output'):build(self.root,path)

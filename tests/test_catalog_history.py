@@ -17,6 +17,7 @@ from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
+from platform_support import requires_symlinks
 from perseval_results.build import build, validate_preview
 from perseval_results.bundle import validate_bundle, seal_payload, pack_files
 from perseval_results.catalog import validate_catalog
@@ -247,6 +248,7 @@ class HistoricalAuditTests(unittest.TestCase):
         path.write_bytes(original);path.unlink()
         with self.assertRaisesRegex(ProtocolError,'missing historical evidence'):audit(self.directory,self.contract)
 
+    @requires_symlinks
     def test_unknown_files_and_links_are_rejected(self):
         path=self.directory/'snapshot/extra.txt';path.write_text('not from the commit')
         with self.assertRaisesRegex(ProtocolError,'unexpected'):audit(self.directory,self.contract)

@@ -15,6 +15,7 @@ from contextlib import redirect_stdout, redirect_stderr, contextmanager
 from pathlib import Path
 from unittest.mock import patch, Mock
 
+from platform_support import requires_fifo, requires_symlinks
 from perseval_results.build import build, validate_preview
 from perseval_results.bundle import (MAX_FILE, pack_files, read_archive, seal_payload,
                                     validate_bundle, validate_files)
@@ -40,6 +41,10 @@ def files_under(root):
 
 class PublicationTests(unittest.TestCase):
     def setUp(self):
+        # Tests must behave the same in a terminal and in CI: never wait for a
+        # real confirmation prompt (stdout is captured, so it would hang invisibly).
+        stdin = patch('sys.stdin', io.StringIO())
+        stdin.start();self.addCleanup(stdin.stop)
         self.temp = tempfile.TemporaryDirectory(prefix='perseval-publication-test-')
         self.addCleanup(self.temp.cleanup)
         self.root = (Path(self.temp.name)/'repo').resolve()
@@ -556,8 +561,8 @@ class PublicationTests(unittest.TestCase):
     def test_unresolved_conflicts_rejected_without_index_changes(self):
         oid=self.git('rev-parse','HEAD:README.md')
         payload=f'0 {"0"*40}\tREADME.md\n100644 {oid} 1\tREADME.md\n100644 {oid} 2\tREADME.md\n'
-        proc=subprocess.run(['git','-C',str(self.root),'update-index','--index-info'],input=payload,text=True,capture_output=True,env=self.env)
-        self.assertEqual(proc.returncode,0,proc.stderr)
+        proc=subprocess.run(['git','-C',str(self.root),'update-index','--index-info'],input=payload.encode(),capture_output=True,env=self.env)
+        self.assertEqual(proc.returncode,0,proc.stderr.decode(errors='replace'))
         index=(self.root/'.git/index').read_bytes()
         with self.assertRaisesRegex(ProtocolError,'unresolved Git conflicts'):
             self.publication(commit=True)
@@ -840,6 +845,7 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ProtocolError,'committed immutable'):
             self.publication(submission=record['submission_id'])
 
+    @requires_symlinks
     def test_symlink_roots_and_special_source_files_rejected(self):
         outside=Path(self.temp.name)/'outside';outside.mkdir()
         (self.root/'registry').symlink_to(outside,target_is_directory=True)
@@ -847,6 +853,7 @@ class PublicationTests(unittest.TestCase):
             self.publication()
         self.assertFalse(list(outside.iterdir()))
 
+    @requires_symlinks
     def test_symlink_website_source_is_rejected_by_both_build_paths(self):
         outside=Path(self.temp.name)/'outside.js';outside.write_text('private source')
         asset=self.root/'website/app.js';asset.unlink();asset.symlink_to(outside)
@@ -857,6 +864,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(outside.read_text(),'private source')
         self.assertEqual(managed_snapshot(self.root),{})
 
+    @requires_symlinks
     def test_preview_symlink_cannot_write_outside_repository(self):
         outside=Path(self.temp.name)/'outside';outside.mkdir()
         (self.root/'site-build').symlink_to(outside,target_is_directory=True)
@@ -917,6 +925,7 @@ class ArchiveSecurity(unittest.TestCase):
         self.root=Path(self.temp.name);self.contract=Contract(ROOT)
         self.files,self.docs=validate_bundle(BUNDLE,self.contract)
 
+    @requires_fifo
     def test_fifo_input_is_rejected_without_blocking(self):
         path=self.root/'fifo';os.mkfifo(path)
         with self.assertRaisesRegex(ProtocolError,'regular file'):read_archive(path)
