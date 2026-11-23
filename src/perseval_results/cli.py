@@ -15,7 +15,6 @@ from .historical import HISTORY, audit
 
 
 def main(argv=None):
-        # Windows terminals (e.g. Git Bash) may use a legacy code page; never crash printing non-ASCII names.
     for stream in (sys.stdout,sys.stderr):
         try: stream.reconfigure(errors='backslashreplace')
         except (AttributeError,ValueError): pass

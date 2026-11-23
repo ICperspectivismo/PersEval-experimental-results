@@ -246,7 +246,6 @@ class GitRepository:
         lock_identity = os.fstat(lock_fd)
         lock_open = [True]
         def close_lock():
-            # Windows can neither rename nor delete a file that is still open.
             if lock_open[0]:
                 lock_open[0] = False
                 os.close(lock_fd)

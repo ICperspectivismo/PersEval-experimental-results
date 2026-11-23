@@ -68,7 +68,7 @@ class ProducerConformance(unittest.TestCase):
         shutil.copyfile(ROOT/'schemas/vendor-lock.schema.json',root/'perseval/results/schemas/vendor-lock.schema.json')
         files={p.relative_to(ROOT/'fixtures/conformance').as_posix():p.read_bytes() for p in (ROOT/'fixtures/conformance').rglob('*') if p.is_file()}
         record={'schema_digest':Contract(ROOT).schema_digest,'conformance_digest':digest(checksum_bytes(files)),'source_revision':None}
-        (root/'perseval/results/schemas/vendor-source.json').write_text(json.dumps(record))
+        (root/'perseval/results/schemas/vendor-source.json').write_text(json.dumps(record),encoding='utf-8')
 
     def test_cross_checkout_comparison_reports_exact_file_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -88,7 +88,7 @@ class ProducerConformance(unittest.TestCase):
     def test_contract_change_never_downloads_or_imports_benchmark_dependencies(self):
         import ast
         for path in (ROOT/'src/perseval_results').glob('*.py'):
-            tree=ast.parse(path.read_text())
+            tree=ast.parse(path.read_text(encoding='utf-8'))
             for node in ast.walk(tree):
                 if isinstance(node,ast.Import):modules=[item.name for item in node.names]
                 elif isinstance(node,ast.ImportFrom) and node.level==0:modules=[node.module or '']

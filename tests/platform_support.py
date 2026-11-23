@@ -1,4 +1,3 @@
-"""Skip helpers for tests that need POSIX-only filesystem features."""
 from __future__ import annotations
 
 import os

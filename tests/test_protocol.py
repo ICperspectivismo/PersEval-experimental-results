@@ -46,8 +46,6 @@ class Conformance(unittest.TestCase):
         for name in ['minimal', 'selected-artifact', 'limited-provenance']:
             path = FIXTURES / f'valid/{name}.perseval-result.tar.gz'
             files = read_archive(path)
-            # Compare the uncompressed tar stream: compressed bytes legitimately differ between
-            # zlib implementations (e.g. zlib-ng in some Python builds) at the same level.
             self.assertEqual(gzip.decompress(pack_files(files)), gzip.decompress(path.read_bytes()))            
             self.assertEqual(pack_files(files), pack_files(files))
             self.assertNotIn(b'exported_at', files['manifest.json'])

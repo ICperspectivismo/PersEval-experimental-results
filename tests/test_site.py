@@ -82,7 +82,7 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn('api_version',data)
         self.assertNotIn('resources',data)
         self.assertFalse(list((ROOT/'schemas/api').rglob('*.schema.json')))
-        self.assertNotIn('JSON API',(self.root/'website/index.html').read_text())
+        self.assertNotIn('JSON API',(self.root/'website/index.html').read_text(encoding='utf-8'))
         self.assertEqual(metadata['counts']['published'],0)
 
     def test_details_mean_std_n_revisions_and_reported_coexistence(self):
@@ -109,7 +109,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(run['environment'],self.docs['environment'])
         self.assertEqual(measured['run_ids'],[rid,RID2])
         self.assertEqual(measured['configuration'],run['run']['configuration'])
-        rows=list(csv.DictReader(io.StringIO((self.output/'scores.csv').read_text())))
+        rows=list(csv.DictReader(io.StringIO((self.output/'scores.csv').read_text(encoding='utf-8'))))
         self.assertEqual(next(r for r in rows if r['source_type']=='reported')['n'],'')
         self.assertEqual(next(r for r in rows if r['source_type']=='measured')['n'],'2')
 
@@ -223,7 +223,7 @@ class SiteTests(unittest.TestCase):
                       'data:text/html,test','https://user:pass@example.org/a','data%2fleaderboard.json',
                       'index.html#missing','missing.json','data/leaderboard.json?x=1','\\secret','https://example.org/\n'):
             with self.subTest(value=value),self.assertRaises(ProtocolError):safe_link(value,files)
-        (self.root/'website/index.html').write_text('<a href="missing.html">broken</a>')
+        (self.root/'website/index.html').write_text('<a href="missing.html">broken</a>',encoding='utf-8')
         with self.assertRaisesRegex(ProtocolError,'broken site link'):build(self.root,self.output)
 
     def test_atomic_build_validation_failure_and_replacement_failure_preserve_previous(self):
@@ -281,7 +281,7 @@ class SiteTests(unittest.TestCase):
         def modified(root):
             modified.calls+=1
             if modified.calls==2:
-                (root/'website/styles.css').write_text('body { color: black; }\n')
+                (root/'website/styles.css').write_text('body { color: black; }\n',encoding='utf-8')
             return real(root)
         modified.calls=0
         with patch.object(service,'_source_files',side_effect=modified):
@@ -291,17 +291,17 @@ class SiteTests(unittest.TestCase):
     def test_check_detects_tampered_or_unexpected_outputs(self):
         build(self.root,self.output);(self.output/'data/extra.json').write_bytes(b'{}\n')
         with self.assertRaises(ProtocolError):validate_preview(self.root,self.output)
-        (self.output/'data/extra.json').unlink();(self.output/'styles.css').write_text('corrupt')
+        (self.output/'data/extra.json').unlink();(self.output/'styles.css').write_text('corrupt',encoding='utf-8')
         with self.assertRaisesRegex(ProtocolError,'authoritative records'):validate_preview(self.root,self.output)
 
     @requires_symlinks
     def test_symlink_outputs_and_source_replacement_protection(self):
         for path in (self.root/'registry',self.root/'website',self.root.parent/'site-build'):
             with self.assertRaisesRegex(ProtocolError,'output'):build(self.root,path)
-        target=self.root/'outside';target.mkdir();(target/'keep').write_text('user')
+        target=self.root/'outside';target.mkdir();(target/'keep').write_text('user',encoding='utf-8')
         self.output.symlink_to(target,target_is_directory=True)
         with self.assertRaisesRegex(ProtocolError,'symlink'):build(self.root,self.output)
-        self.assertEqual((target/'keep').read_text(),'user')
+        self.assertEqual((target/'keep').read_text(encoding='utf-8'),'user')
 
     def test_cli_help_build_check_errors_and_serve_without_network(self):
         prefix=['--repo',str(self.root),'site']
@@ -337,7 +337,7 @@ class SiteTests(unittest.TestCase):
             build(self.root,self.output);validate_preview(self.root,self.output)
 
     def test_frontend_ranks_are_backend_values_and_accessible_controls_exist(self):
-        js=(ROOT/'website/app.js').read_text();html=(ROOT/'website/index.html').read_text()
+        js=(ROOT/'website/app.js').read_text(encoding='utf-8');html=(ROOT/'website/index.html').read_text(encoding='utf-8')
         self.assertNotRegex(js,r'\.(?:rank|ranking_group_id)\s*=(?!=)')
         self.assertNotIn('innerHTML',js)
         self.assertIn('String(entry.rank)',js)
@@ -360,11 +360,11 @@ class SiteTests(unittest.TestCase):
 
     def test_frontend_filters_sort_preserve_ranks_and_reported_display(self):
         if not shutil.which('node'):self.skipTest('optional Node runtime is unavailable')
-        result=subprocess.run(['node','--test',str(ROOT/'tests/site-ui.test.cjs')],capture_output=True,text=True)
+        result=subprocess.run(['node','--test',str(ROOT/'tests/site-ui.test.cjs')],capture_output=True,encoding='utf-8')
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_workflow_prs_never_deploy_and_build_uses_shared_service(self):
-        workflow=(ROOT/'.github/workflows/pages.yml').read_text()
+        workflow=(ROOT/'.github/workflows/pages.yml').read_text(encoding='utf-8')
         self.assertIn('pull_request:',workflow)
         self.assertIn("github.event_name != 'pull_request'",workflow)
         self.assertIn("vars.PUBLICATION_BRANCH || 'main'",workflow)
