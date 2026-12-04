@@ -24,7 +24,7 @@ from perseval_results.build import build,validate_preview
 from perseval_results.protocol import Contract,read_json
 from perseval_results.records import leaderboard,validate_sources
 from perseval_results.storage import managed_snapshot
-inputs=json.loads((producer/'producer.json').read_text())
+inputs=json.loads((producer/'producer.json').read_text(encoding='utf-8'))
 def snapshot(directory):
     return {p.relative_to(directory).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in directory.rglob('*') if p.is_file() and '__pycache__' not in p.parts}
 before=snapshot(producer)
@@ -33,7 +33,7 @@ before=snapshot(producer)
 for key in list(os.environ):
     if key.startswith('GIT_'):os.environ.pop(key)
 os.environ.update(GIT_CONFIG_GLOBAL=os.devnull,GIT_CONFIG_NOSYSTEM='1',GIT_TERMINAL_PROMPT='0',GIT_ALLOW_PROTOCOL='',GIT_NO_LAZY_FETCH='1')
-def git(*args):return subprocess.check_output(['git','-C',str(root),*args],text=True,stderr=subprocess.PIPE).strip()
+def git(*args):return subprocess.check_output(['git','-C',str(root),*args],encoding='utf-8',stderr=subprocess.PIPE).strip()
 git('init','-q');git('config','user.name','Synthetic integration fixture');git('config','user.email','fixture@example.invalid')
 git('config','commit.gpgsign','false');git('add','--','schemas','website','catalog','papers','historical','registry','src','.gitignore','.gitattributes','README.md')
 git('commit','-q','-m','Initial isolated integration fixture')

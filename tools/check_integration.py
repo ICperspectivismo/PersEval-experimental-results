@@ -45,7 +45,7 @@ def audit_boundaries(producer,results):
     forbidden_commands={'inbox','collect','collector','approve','publish-run','upload','transport','ssh','scp'}
     for root,package,other in ((producer,'perseval','perseval_results'),(results/'src','perseval_results','perseval')):
         for path in (root/package).rglob('*.py'):
-            tree=ast.parse(path.read_text())
+            tree=ast.parse(path.read_text(encoding='utf-8'))
             for node in ast.walk(tree):
                 modules=[]
                 if isinstance(node,ast.Import):modules=[item.name for item in node.names]
@@ -61,7 +61,7 @@ def audit_boundaries(producer,results):
     for path in producer.rglob('*'):
         if '.git' in path.parts or not path.is_file():continue
         if path.name=='scores.csv' or (path.suffix in {'.html','.js'} and 'leaderboard' in path.as_posix().lower()):raise ValueError(f'leaderboard application/result registry in benchmark: {path}')
-    js=(results/'website/app.js').read_text()
+    js=(results/'website/app.js').read_text(encoding='utf-8')
     if re.search(r'\.(?:rank|ranking_group_id)\s*=(?!=)',js):raise ValueError('frontend assigns ranks instead of displaying backend ranks')
     return 'PASS: runtime imports, Git commands, export boundaries, submission commands and frontend rank assignment audited'
 
@@ -90,11 +90,11 @@ def check(producer,results,producer_python=None,results_python=None,capture_fixt
         historical=Path('historical/perseval-97cf3ae');(r/historical).mkdir(parents=True)
         for item in ('inventory.json','manifest.json','source-commit.txt'):shutil.copyfile(results/historical/item,r/historical/item)
         for item in ('.gitignore','.gitattributes'):shutil.copyfile(results/item,r/item)
-        (r/'README.md').write_text('Disposable synthetic integration repository.\n')
+        (r/'README.md').write_text('Disposable synthetic integration repository.\n',encoding='utf-8')
         py_producer=interpreter(work/'producer-env',producer_python);py_results=interpreter(work/'results-env',results_python)
         env={**os.environ,'HF_HUB_OFFLINE':'1','HF_DATASETS_OFFLINE':'1','TRANSFORMERS_OFFLINE':'1','CUDA_VISIBLE_DEVICES':'','GIT_NO_LAZY_FETCH':'1','GIT_ALLOW_PROTOCOL':''}
         for script,python,args in [('producer.py',py_producer,[p,work/'experiment']),('consumer.py',py_results,[r,work/'experiment'])]:
-            result=subprocess.run([python,'-I',str(ROOT/'tools/integration'/script),*map(str,args)],cwd=work,env=env,capture_output=True,text=True)
+            result=subprocess.run([python,'-I',str(ROOT/'tools/integration'/script),*map(str,args)],cwd=work,env=env,capture_output=True,encoding='utf-8')
             if result.returncode:raise RuntimeError(f'{script} failed:\n{result.stdout}\n{result.stderr}')
             print(result.stdout.strip())
             if script=='producer.py' and capture_fixture:

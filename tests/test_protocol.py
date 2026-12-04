@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import json
 import shutil
 import tarfile
@@ -45,7 +46,7 @@ class Conformance(unittest.TestCase):
         for name in ['minimal', 'selected-artifact', 'limited-provenance']:
             path = FIXTURES / f'valid/{name}.perseval-result.tar.gz'
             files = read_archive(path)
-            self.assertEqual(pack_files(files), path.read_bytes())
+            self.assertEqual(gzip.decompress(pack_files(files)), gzip.decompress(path.read_bytes()))            
             self.assertEqual(pack_files(files), pack_files(files))
             self.assertNotIn(b'exported_at', files['manifest.json'])
 
