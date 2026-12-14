@@ -15,6 +15,7 @@ from contextlib import redirect_stdout, redirect_stderr, contextmanager
 from pathlib import Path
 from unittest.mock import patch, Mock
 
+from platform_support import requires_fifo, requires_symlinks
 from perseval_results.build import build, validate_preview
 from perseval_results.bundle import (MAX_FILE, pack_files, read_archive, seal_payload,
                                     validate_bundle, validate_files)
@@ -40,6 +41,8 @@ def files_under(root):
 
 class PublicationTests(unittest.TestCase):
     def setUp(self):
+        stdin = patch('sys.stdin', io.StringIO())
+        stdin.start();self.addCleanup(stdin.stop)
         self.temp = tempfile.TemporaryDirectory(prefix='perseval-publication-test-')
         self.addCleanup(self.temp.cleanup)
         self.root = (Path(self.temp.name)/'repo').resolve()
@@ -48,7 +51,7 @@ class PublicationTests(unittest.TestCase):
             shutil.copytree(ROOT/directory,self.root/directory)
         shutil.copyfile(ROOT/'.gitignore',self.root/'.gitignore')
         shutil.copyfile(ROOT/'.gitattributes',self.root/'.gitattributes')
-        (self.root/'README.md').write_text('Synthetic temporary test repository.\n')
+        (self.root/'README.md').write_text('Synthetic temporary test repository.\n',encoding='utf-8')
         self.env = {**os.environ,'GIT_CONFIG_GLOBAL':os.devnull,'GIT_CONFIG_NOSYSTEM':'1',
                     'GIT_AUTHOR_NAME':'Fixture author','GIT_AUTHOR_EMAIL':'fixture@example.invalid',
                     'GIT_COMMITTER_NAME':'Fixture author','GIT_COMMITTER_EMAIL':'fixture@example.invalid',
@@ -67,7 +70,7 @@ class PublicationTests(unittest.TestCase):
         self.plans=[]
 
     def git(self,*args):
-        proc = subprocess.run(['git','-C',str(self.root),*args],capture_output=True,text=True,env=self.env)
+        proc = subprocess.run(['git','-C',str(self.root),*args],capture_output=True,encoding='utf-8',env=self.env)
         if proc.returncode:
             raise AssertionError(proc.stderr)
         return proc.stdout.strip()
@@ -104,7 +107,7 @@ class PublicationTests(unittest.TestCase):
         return record
 
     def test_single_primary_command_publishes_and_real_commit_is_managed_only(self):
-        (self.root/'user-work.txt').write_text('previously committed user work\n')
+        (self.root/'user-work.txt').write_text('previously committed user work\n',encoding='utf-8')
         self.git('add','user-work.txt')
         self.git('commit','-q','-m','Existing user file')
         result=self.publication(commit=True)
@@ -114,7 +117,7 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(changed)
         self.assertTrue(all(p.startswith(('runs/','registry/')) for p in changed))
         self.assertEqual(self.git('status','--porcelain'),'')
-        self.assertEqual((self.root/'user-work.txt').read_text(),'previously committed user work\n')
+        self.assertEqual((self.root/'user-work.txt').read_text(encoding='utf-8'),'previously committed user work\n')
         message=self.git('show','-s','--format=%B',result.commit_sha)
         self.assertIn(result.record['submission_id'],message)
         self.assertIn(self.docs['run']['run_id'],message)
@@ -272,7 +275,7 @@ class PublicationTests(unittest.TestCase):
         self.publication();self.publication(reuse_existing_runs=True)
         self.publication([self.bundle(score=0.749999999999)])
         self.assertEqual([e['rank'] for e in self.data()['entries']],[1,1,3])
-        self.assertIn('String(entry.rank)',(self.root/'website/app.js').read_text())
+        self.assertIn('String(entry.rank)',(self.root/'website/app.js').read_text(encoding='utf-8'))
 
     def test_comparability_uses_provenance_of_every_included_run(self):
         incomplete=self.bundle(mutate=lambda r:r['provenance'].update(split_provenance=None))
@@ -354,7 +357,7 @@ class PublicationTests(unittest.TestCase):
             script='from pathlib import Path; from perseval_results.publish import publisher_lock; '\
                    f'\nwith publisher_lock(Path({str(self.root)!r})): pass'
             env={**self.env,'PYTHONPATH':str(ROOT/'src')}
-            child=subprocess.run([sys.executable,'-c',script],capture_output=True,text=True,env=env)
+            child=subprocess.run([sys.executable,'-c',script],capture_output=True,encoding='utf-8',env=env)
             self.assertNotEqual(child.returncode,0);self.assertIn('publisher',child.stderr)
             self.assertEqual(lock,(self.root/'.perseval-results.lock').read_bytes())
         self.assertFalse((self.root/'.perseval-results.lock').exists())
@@ -387,9 +390,9 @@ class PublicationTests(unittest.TestCase):
 
     def test_commit_hook_failure_rolls_back_sources_index_and_preview(self):
         first=self.publication(commit=True);sid=first.record['submission_id']
-        (self.root/'site-build/user-work.txt').write_text('preserve ignored local work')
+        (self.root/'site-build/user-work.txt').write_text('preserve ignored local work',encoding='utf-8')
         before=files_under(self.root);index=(self.root/'.git/index').read_bytes();head=self.git('rev-parse','HEAD')
-        hook=self.root/'.git/hooks/pre-commit';hook.write_text('#!/bin/sh\necho "fixture hook rejected" >&2\nexit 1\n');hook.chmod(0o755)
+        hook=self.root/'.git/hooks/pre-commit';hook.write_text('#!/bin/sh\necho "fixture hook rejected" >&2\nexit 1\n',encoding='utf-8');hook.chmod(0o755)
         with self.assertRaisesRegex(ProtocolError,'fixture hook rejected'):
             self.publication([self.bundle()],submission=sid,name=None,submitter=None,commit=True)
         self.assertEqual(before,files_under(self.root));self.assertEqual(index,(self.root/'.git/index').read_bytes())
@@ -399,7 +402,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_failed_commit_of_pending_sources_preserves_previous_local_publication(self):
         first=self.publication();before=files_under(self.root)
-        hook=self.root/'.git/hooks/pre-commit';hook.write_text('#!/bin/sh\nexit 1\n');hook.chmod(0o755)
+        hook=self.root/'.git/hooks/pre-commit';hook.write_text('#!/bin/sh\nexit 1\n',encoding='utf-8');hook.chmod(0o755)
         with self.assertRaisesRegex(ProtocolError,'clean checkout'):
             self.publication(commit=True)
         self.assertEqual(before,files_under(self.root))
@@ -407,7 +410,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.initial_head,self.git('rev-parse','HEAD'))
 
     def test_git_clean_filter_cannot_silently_change_managed_bytes(self):
-        (self.root/'.gitattributes').write_text('runs/** filter=fixture\n')
+        (self.root/'.gitattributes').write_text('runs/** filter=fixture\n',encoding='utf-8')
         self.git('config','filter.fixture.clean','sed s/user_id/changed_user_id/g')
         self.git('add','.gitattributes');self.git('commit','-q','-m','Fixture filter')
         head=self.git('rev-parse','HEAD')
@@ -420,7 +423,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_first_commit_failure_removes_entire_new_submission(self):
         before=files_under(self.root)
-        hook=self.root/'.git/hooks/pre-commit';hook.write_text('#!/bin/sh\nexit 1\n');hook.chmod(0o755)
+        hook=self.root/'.git/hooks/pre-commit';hook.write_text('#!/bin/sh\nexit 1\n',encoding='utf-8');hook.chmod(0o755)
         with self.assertRaisesRegex(ProtocolError,'git commit failed'):
             self.publication(commit=True)
         self.assertEqual(before,files_under(self.root));self.assertEqual(self.git('diff','--cached','--name-only'),'')
@@ -504,7 +507,7 @@ class PublicationTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 path=self.root/('README.md' if kind!='untracked' else 'research-notes.txt')
                 original=path.read_bytes() if path.exists() else None
-                path.write_text('user work must survive\n')
+                path.write_text('user work must survive\n',encoding='utf-8')
                 if kind=='staged':self.git('add','README.md')
                 before=files_under(self.root);index=(self.root/'.git/index').read_bytes()
                 with self.assertRaisesRegex(ProtocolError,'clean checkout'):
@@ -526,16 +529,16 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(before,files_under(self.root))
 
     def test_tracked_preview_is_rejected_without_overwriting_it(self):
-        path=self.root/'site-build/index.html';path.parent.mkdir();path.write_text('tracked user preview\n')
+        path=self.root/'site-build/index.html';path.parent.mkdir();path.write_text('tracked user preview\n',encoding='utf-8')
         self.git('add','-f','site-build/index.html');self.git('commit','-q','-m','Bad tracked generated preview fixture')
         head=self.git('rev-parse','HEAD')
         with self.assertRaisesRegex(ProtocolError,'tracked generated output'):
             self.publication(commit=True)
-        self.assertEqual(path.read_text(),'tracked user preview\n');self.assertEqual(head,self.git('rev-parse','HEAD'))
+        self.assertEqual(path.read_text(encoding='utf-8'),'tracked user preview\n');self.assertEqual(head,self.git('rev-parse','HEAD'))
         self.assertEqual(managed_snapshot(self.root),{})
 
     def test_missing_preview_ignore_rules_rejected_before_writes(self):
-        (self.root/'.gitignore').write_text('*.pyc\n')
+        (self.root/'.gitignore').write_text('*.pyc\n',encoding='utf-8')
         self.git('add','.gitignore');self.git('commit','-q','-m','Bad ignore fixture')
         before=files_under(self.root)
         with self.assertRaisesRegex(ProtocolError,'must be ignored by Git'):
@@ -546,7 +549,7 @@ class PublicationTests(unittest.TestCase):
         for marker in ('MERGE_HEAD','rebase-merge','rebase-apply','CHERRY_PICK_HEAD'):
             path=self.root/'.git'/marker
             if marker.startswith('rebase'):path.mkdir()
-            else:path.write_text(self.initial_head+'\n')
+            else:path.write_text(self.initial_head+'\n',encoding='utf-8')
             with self.subTest(marker=marker),self.assertRaisesRegex(ProtocolError,'unfinished Git operation'):
                 self.publication(commit=True)
             if path.is_dir():path.rmdir()
@@ -556,8 +559,8 @@ class PublicationTests(unittest.TestCase):
     def test_unresolved_conflicts_rejected_without_index_changes(self):
         oid=self.git('rev-parse','HEAD:README.md')
         payload=f'0 {"0"*40}\tREADME.md\n100644 {oid} 1\tREADME.md\n100644 {oid} 2\tREADME.md\n'
-        proc=subprocess.run(['git','-C',str(self.root),'update-index','--index-info'],input=payload,text=True,capture_output=True,env=self.env)
-        self.assertEqual(proc.returncode,0,proc.stderr)
+        proc=subprocess.run(['git','-C',str(self.root),'update-index','--index-info'],input=payload.encode(),capture_output=True,env=self.env)
+        self.assertEqual(proc.returncode,0,proc.stderr.decode(errors='replace'))
         index=(self.root/'.git/index').read_bytes()
         with self.assertRaisesRegex(ProtocolError,'unresolved Git conflicts'):
             self.publication(commit=True)
@@ -591,15 +594,15 @@ class PublicationTests(unittest.TestCase):
 
     def test_concurrent_user_file_after_plan_is_preserved_and_stops_commit(self):
         def output(plan):
-            (self.root/'new-user-work.txt').write_text('created while confirming\n')
+            (self.root/'new-user-work.txt').write_text('created while confirming\n',encoding='utf-8')
         with self.assertRaisesRegex(ProtocolError,'changed concurrently'):
             self.publication(commit=True,output=output)
-        self.assertEqual((self.root/'new-user-work.txt').read_text(),'created while confirming\n')
+        self.assertEqual((self.root/'new-user-work.txt').read_text(encoding='utf-8'),'created while confirming\n')
         self.assertEqual(managed_snapshot(self.root),{});self.assertEqual(self.initial_head,self.git('rev-parse','HEAD'))
 
     def test_concurrent_staging_after_preflight_is_never_restored_over(self):
         def output(plan):
-            (self.root/'new-user-work.txt').write_text('user staged after preflight\n')
+            (self.root/'new-user-work.txt').write_text('user staged after preflight\n',encoding='utf-8')
             self.git('add','new-user-work.txt')
         with self.assertRaisesRegex(ProtocolError,'changed concurrently'):
             self.publication(commit=True,output=output)
@@ -612,13 +615,13 @@ class PublicationTests(unittest.TestCase):
         def inject(root,*args,**kwargs):
             proc=original(root,*args,**kwargs)
             if args and args[0]=='add' and kwargs.get('private_index'):
-                (self.root/'user-during-staging.txt').write_text('preserve\n')
+                (self.root/'user-during-staging.txt').write_text('preserve\n',encoding='utf-8')
             return proc
         index=(self.root/'.git/index').read_bytes()
         with patch('perseval_results.gitops.git_process',side_effect=inject):
             with self.assertRaisesRegex(ProtocolError,'changed concurrently'):
                 self.publication(commit=True)
-        self.assertEqual((self.root/'user-during-staging.txt').read_text(),'preserve\n')
+        self.assertEqual((self.root/'user-during-staging.txt').read_text(encoding='utf-8'),'preserve\n')
         self.assertEqual(index,(self.root/'.git/index').read_bytes());self.assertEqual(managed_snapshot(self.root),{})
 
     def test_concurrent_edit_of_created_publication_file_survives_failure(self):
@@ -627,12 +630,12 @@ class PublicationTests(unittest.TestCase):
             nonlocal target
             if root==self.root and (root/'runs').exists():
                 target=next((root/'runs').glob('*/metrics.json'))
-                target.write_text('concurrent user edit\n')
+                target.write_text('concurrent user edit\n',encoding='utf-8')
             return original(root,contract,**kwargs)
         with patch('perseval_results.publish.validate_sources',side_effect=edit):
             with self.assertRaisesRegex(ProtocolError,'concurrent edits preserved'):
                 self.publication(commit=True)
-        self.assertEqual(target.read_text(),'concurrent user edit\n')
+        self.assertEqual(target.read_text(encoding='utf-8'),'concurrent user edit\n')
         self.assertEqual(self.initial_head,self.git('rev-parse','HEAD'))
 
     def test_git_commands_never_invoke_transports_or_history_rewrites(self):
@@ -704,11 +707,11 @@ class PublicationTests(unittest.TestCase):
 
     def test_failing_hook_does_not_erase_user_files_it_created(self):
         hook=self.root/'.git/hooks/pre-commit'
-        hook.write_text('#!/bin/sh\nprintf "user hook notes\\n" > hook-notes.txt\nexit 1\n');hook.chmod(0o755)
+        hook.write_text('#!/bin/sh\nprintf "user hook notes\\n" > hook-notes.txt\nexit 1\n',encoding='utf-8');hook.chmod(0o755)
         index=(self.root/'.git/index').read_bytes()
         with self.assertRaisesRegex(ProtocolError,'git commit failed'):
             self.publication(commit=True)
-        self.assertEqual((self.root/'hook-notes.txt').read_text(),'user hook notes\n')
+        self.assertEqual((self.root/'hook-notes.txt').read_text(encoding='utf-8'),'user hook notes\n')
         self.assertEqual(index,(self.root/'.git/index').read_bytes());self.assertEqual(managed_snapshot(self.root),{})
 
     def test_required_lfs_preflight_failure_has_no_persistent_writes(self):
@@ -732,7 +735,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual((writes,paths),({},[]))
 
     def test_lfs_does_not_capture_registry_metadata(self):
-        (self.root/'.gitattributes').write_text('registry/** filter=lfs\n')
+        (self.root/'.gitattributes').write_text('registry/** filter=lfs\n',encoding='utf-8')
         self.git('add','.gitattributes');self.git('commit','-q','-m','Bad metadata LFS fixture')
         before=files_under(self.root)
         with self.assertRaisesRegex(ProtocolError,'ordinary Git'):
@@ -745,12 +748,12 @@ class PublicationTests(unittest.TestCase):
         self.git('lfs','install','--local')
         hooks=self.root/'.git/custom-hooks';hooks.mkdir()
         self.git('config','core.hooksPath',str(hooks))
-        hook=hooks/'pre-push';hook.write_text('#!/bin/sh\nexit 0\n');hook.chmod(0o755)
+        hook=hooks/'pre-push';hook.write_text('#!/bin/sh\nexit 0\n',encoding='utf-8');hook.chmod(0o755)
         before=files_under(self.root)
         with patch('perseval_results.gitops.LFS_THRESHOLD',1):
             with self.assertRaisesRegex(ProtocolError,'pre-push hook.*git lfs pre-push'):
                 self.publication(commit=True)
-        self.assertEqual(hook.read_text(),'#!/bin/sh\nexit 0\n')
+        self.assertEqual(hook.read_text(encoding='utf-8'),'#!/bin/sh\nexit 0\n')
         self.assertEqual(before,files_under(self.root))
 
     def test_real_lfs_commit_and_unhydrated_clone_build_without_objects(self):
@@ -840,6 +843,7 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ProtocolError,'committed immutable'):
             self.publication(submission=record['submission_id'])
 
+    @requires_symlinks
     def test_symlink_roots_and_special_source_files_rejected(self):
         outside=Path(self.temp.name)/'outside';outside.mkdir()
         (self.root/'registry').symlink_to(outside,target_is_directory=True)
@@ -847,16 +851,18 @@ class PublicationTests(unittest.TestCase):
             self.publication()
         self.assertFalse(list(outside.iterdir()))
 
+    @requires_symlinks
     def test_symlink_website_source_is_rejected_by_both_build_paths(self):
-        outside=Path(self.temp.name)/'outside.js';outside.write_text('private source')
+        outside=Path(self.temp.name)/'outside.js';outside.write_text('private source',encoding='utf-8')
         asset=self.root/'website/app.js';asset.unlink();asset.symlink_to(outside)
         with self.assertRaisesRegex(ProtocolError,'symlink'):
             self.publication()
         with self.assertRaisesRegex(ProtocolError,'symlink'):
             build(self.root,self.root/'site-build')
-        self.assertEqual(outside.read_text(),'private source')
+        self.assertEqual(outside.read_text(encoding='utf-8'),'private source')
         self.assertEqual(managed_snapshot(self.root),{})
 
+    @requires_symlinks
     def test_preview_symlink_cannot_write_outside_repository(self):
         outside=Path(self.temp.name)/'outside';outside.mkdir()
         (self.root/'site-build').symlink_to(outside,target_is_directory=True)
@@ -917,6 +923,7 @@ class ArchiveSecurity(unittest.TestCase):
         self.root=Path(self.temp.name);self.contract=Contract(ROOT)
         self.files,self.docs=validate_bundle(BUNDLE,self.contract)
 
+    @requires_fifo
     def test_fifo_input_is_rejected_without_blocking(self):
         path=self.root/'fifo';os.mkfifo(path)
         with self.assertRaisesRegex(ProtocolError,'regular file'):read_archive(path)

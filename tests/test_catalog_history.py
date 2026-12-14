@@ -17,6 +17,7 @@ from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
+from platform_support import requires_symlinks
 from perseval_results.build import build, validate_preview
 from perseval_results.bundle import validate_bundle, seal_payload, pack_files
 from perseval_results.catalog import validate_catalog
@@ -157,7 +158,7 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(archived_ids.isdisjoint(data['history']))
         import csv
         csv_ids={row['submission_id'] for row in csv.DictReader(
-            (self.root/'site-build/scores.csv').read_text().splitlines())}
+            (self.root/'site-build/scores.csv').read_text(encoding='utf-8').splitlines())}
         self.assertEqual(csv_ids,{entry['submission_id'] for entry in data['entries']})
         self.assertTrue(archived_ids.isdisjoint(csv_ids))
         self.assertTrue(all(entry['comparability']=='documented-paper-variant' for entry in data['entries']))
@@ -185,7 +186,7 @@ class CatalogTests(unittest.TestCase):
              'GIT_AUTHOR_NAME':'Fixture','GIT_AUTHOR_EMAIL':'fixture@example.invalid',
              'GIT_COMMITTER_NAME':'Fixture','GIT_COMMITTER_EMAIL':'fixture@example.invalid'}
         def git(*args):
-            proc=subprocess.run(['git','-C',str(self.root),*args],env=env,capture_output=True,text=True)
+            proc=subprocess.run(['git','-C',str(self.root),*args],env=env,capture_output=True,encoding='utf-8')
             self.assertEqual(proc.returncode,0,proc.stderr);return proc.stdout.strip()
         git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid');git('config','commit.gpgsign','false')
         git('add','--','schemas','website','catalog','papers','registry','historical','.gitignore','.gitattributes');git('commit','-q','-m','Temporary paper metadata fixture')
@@ -215,15 +216,15 @@ class HistoricalAuditTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix='perseval-history-test-');self.addCleanup(self.temp.cleanup)
         self.root=(Path(self.temp.name)/'results').resolve();self.root.mkdir()
-        shutil.copytree(ROOT/'schemas',self.root/'schemas');(self.root/'.gitattributes').write_text('# Fixture attributes\n')
+        shutil.copytree(ROOT/'schemas',self.root/'schemas');(self.root/'.gitattributes').write_text('# Fixture attributes\n',encoding='utf-8')
         self.contract=Contract(self.root);self.source=(Path(self.temp.name)/'source').resolve();self.source.mkdir()
         (self.source/'data').mkdir();(self.source/'data/example.csv').write_bytes(b'explicit recovered fixture\n'*100)
-        (self.source/'main.py').write_text('raise RuntimeError("historical code must never be executed")\n')
+        (self.source/'main.py').write_text('raise RuntimeError("historical code must never be executed")\n',encoding='utf-8')
         self.env={**os.environ,'GIT_CONFIG_GLOBAL':os.devnull,'GIT_CONFIG_NOSYSTEM':'1',
                   'GIT_AUTHOR_NAME':'Fixture','GIT_AUTHOR_EMAIL':'fixture@example.invalid',
                   'GIT_COMMITTER_NAME':'Fixture','GIT_COMMITTER_EMAIL':'fixture@example.invalid'}
         def git(*args):
-            proc=subprocess.run(['git','-C',str(self.source),*args],env=self.env,capture_output=True,text=True)
+            proc=subprocess.run(['git','-C',str(self.source),*args],env=self.env,capture_output=True,encoding='utf-8')
             self.assertEqual(proc.returncode,0,proc.stderr);return proc.stdout.strip()
         self.git=git;git('init','-q');git('config','commit.gpgsign','false');git('add','--','main.py','data');git('commit','-q','-m','Historical fixture')
         self.head=git('rev-parse','HEAD');self.index=(self.source/'.git/index').read_bytes()
@@ -247,8 +248,9 @@ class HistoricalAuditTests(unittest.TestCase):
         path.write_bytes(original);path.unlink()
         with self.assertRaisesRegex(ProtocolError,'missing historical evidence'):audit(self.directory,self.contract)
 
+    @requires_symlinks
     def test_unknown_files_and_links_are_rejected(self):
-        path=self.directory/'snapshot/extra.txt';path.write_text('not from the commit')
+        path=self.directory/'snapshot/extra.txt';path.write_text('not from the commit',encoding='utf-8')
         with self.assertRaisesRegex(ProtocolError,'unexpected'):audit(self.directory,self.contract)
         path.unlink();path.symlink_to(self.source/'main.py')
         with self.assertRaisesRegex(ProtocolError,'link'):audit(self.directory,self.contract)

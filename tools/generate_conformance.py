@@ -84,6 +84,6 @@ reported={'schema_version':'1.0','submission_id':'sub_99999999-9999-4999-8999-99
           'paper_variant':{'id':'synthetic-paper-variant-v1','description':'Toy original paper benchmark variant.','mapping_evidence':'Synthetic appendix describes the holdout; no equivalence to measured fingerprints is claimed.','table':'Toy table 1','page':'1'},'values':metrics['compact']}
 reported['group'].update(dataset=config['dataset']['name'],split_protocol=config['split']['protocol'],scoring_rule=metrics['scoring_rule'])
 (fixtures/'valid/reported.json').write_bytes(canonical_json(reported))
-(fixtures/'index.json').write_text(json.dumps({'schema_version':'1.0','synthetic':True,'valid_bundles':['valid/minimal.perseval-result.tar.gz','valid/selected-artifact.perseval-result.tar.gz','valid/limited-provenance.perseval-result.tar.gz'],'invalid_bundles':cases,'valid_reported_records':['valid/reported.json']},indent=2)+'\n')
+(fixtures/'index.json').write_text(json.dumps({'schema_version':'1.0','synthetic':True,'valid_bundles':['valid/minimal.perseval-result.tar.gz','valid/selected-artifact.perseval-result.tar.gz','valid/limited-provenance.perseval-result.tar.gz'],'invalid_bundles':cases,'valid_reported_records':['valid/reported.json']},indent=2)+'\n',encoding='utf-8')
 (ROOT/'schemas/result-bundle/1.0/SHA256SUMS').write_bytes(checksum_bytes({p.name:p.read_bytes() for p in (ROOT/'schemas/result-bundle/1.0').glob('*.schema.json')}))
 print('Bundle schema digest:',contract.schema_digest)

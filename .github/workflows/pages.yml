@@ -44,6 +44,41 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site-build
+  portability:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install lightweight build package
+        run: python -m pip install .
+      - name: Offline tests
+        run: python -m unittest discover -s tests -v
+      - name: Publish the synthetic fixture into a throwaway local commit
+        run: |
+          git config user.name "CI portability check"
+          git config user.email "ci@example.invalid"
+          git switch -c ci-portability-smoke
+          perseval-results publish-bundle fixtures/producer/perseval-1.0.perseval-result.tar.gz \
+            --name "CI portability smoke test" --submitter "CI" --commit --yes
+          perseval-results validate --metadata-only
+          perseval-results site build --output site-build/
+          perseval-results site check --output site-build/
   deploy:
     if: >-
       github.event_name != 'pull_request' &&

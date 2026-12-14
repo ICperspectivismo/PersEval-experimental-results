@@ -76,5 +76,5 @@ assert 'perseval_results' not in sys.modules
 result={'bundles':exports,'run_ids':run_ids,'schema_digest':Contract().schema_digest,
         'archive_digests':[digest(Path(p).read_bytes()) for p in exports],
         'evidence':'Synthetic inference only; real PersEval recorder, Evaluator and explicit exporter; no models, datasets or GPU loaded.'}
-(work/'producer.json').write_text(json.dumps(result,sort_keys=True)+'\n')
+(work/'producer.json').write_text(json.dumps(result,sort_keys=True)+'\n',encoding='utf-8')
 print(json.dumps(result,sort_keys=True))

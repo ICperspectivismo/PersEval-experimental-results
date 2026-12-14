@@ -13,7 +13,7 @@ traits={'EPIC':['Gender','Nationality','Generation'],'BREXIT':['Group'],'MHS':['
 rows=[]
 def numeric_rows(page):
  groups={}
- for w in json.loads((args.cells/f'perseval-paper-words-{page}.json').read_text()):
+ for w in json.loads((args.cells/f'perseval-paper-words-{page}.json').read_text(encoding='utf-8')):
   if re.fullmatch(r'\.\d{3}',w['text']):groups.setdefault(round(w['y'],1),[]).append(w)
  return [(y,sorted(ws,key=lambda w:w['x'])) for y,ws in sorted(groups.items(),reverse=True)]
 def add(ws,y,page,table,model,dataset,task,adaptation,extended,method,representation,subset,scope):

@@ -1,3 +1,7 @@
+/.gitattributes -text
+/fixtures/** -text
+/website/** -text
+
 # Score/provenance metadata must remain readable without downloading LFS objects.
 *.json -filter
 *.py -filter
